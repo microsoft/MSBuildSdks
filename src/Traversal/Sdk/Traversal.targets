@@ -144,8 +144,87 @@
   <Target Name="PrepareForBuild"
           DependsOnTargets="$(PrepareForBuildDependsOn)" />
 
+  <!--
+    Negotiates the platform of each project reference when EnableDynamicPlatformResolution is enabled, using the same
+    GetCompatiblePlatform logic that MSBuild applies to project references.  This makes non-graph builds pass the same global
+    properties to referenced projects as static graph builds, which negotiate platforms when they construct the graph.
+    References that already specify SetPlatform are left as-is.
+  -->
+  <Target Name="_GetTraversalProjectReferencePlatformProperties"
+          Condition=" '$(EnableDynamicPlatformResolution)' == 'true' And '$(IsGraphBuild)' != 'true' And '@(ProjectReference)' != '' ">
+    <ItemGroup>
+      <_TraversalProjectReferenceToNegotiate Include="@(ProjectReference)"
+                                             Condition=" '%(ProjectReference.SetPlatform)' == '' And Exists('%(ProjectReference.FullPath)') " />
+    </ItemGroup>
+
+    <!-- Platform negotiation compares against the platform that the referenced project builds as by default. -->
+    <MSBuild Projects="@(_TraversalProjectReferenceToNegotiate)"
+             Targets="GetTargetFrameworks"
+             BuildInParallel="$(BuildInParallel)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;Platform;Configuration"
+             SkipNonexistentTargets="true"
+             ContinueOnError="$(ContinueOnError)"
+             Condition=" '@(_TraversalProjectReferenceToNegotiate)' != '' ">
+      <Output TaskParameter="TargetOutputs" ItemName="_TraversalProjectReferencePlatformPossibilities" />
+    </MSBuild>
+
+    <!-- A failed call returns no outputs for any reference, so don't treat missing outputs as missing platform information. -->
+    <PropertyGroup>
+      <_TraversalGetTargetFrameworksSucceeded>$(MSBuildLastTaskResult)</_TraversalGetTargetFrameworksSucceeded>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <!-- Map managed platforms to native platforms the same way Microsoft.Common targets do for references to C++ projects. -->
+      <_TraversalProjectReferencePlatformPossibilities Condition=" '%(_TraversalProjectReferencePlatformPossibilities.IsVcxOrNativeProj)' == 'true' And '%(_TraversalProjectReferencePlatformPossibilities.PlatformLookupTable)' == '' And '$(UseDefaultPlatformLookupTables)' == 'true' And '$(PlatformLookupTable)' == '' ">
+        <PlatformLookupTable>x86=Win32</PlatformLookupTable>
+      </_TraversalProjectReferencePlatformPossibilities>
+    </ItemGroup>
+
+    <GetCompatiblePlatform AnnotatedProjects="@(_TraversalProjectReferencePlatformPossibilities->'%(OriginalItemSpec)')"
+                           CurrentProjectPlatform="$(Platform)"
+                           PlatformLookupTable="$(PlatformLookupTable)"
+                           Condition=" '@(_TraversalProjectReferencePlatformPossibilities)' != '' ">
+      <Output TaskParameter="AssignedProjectsWithPlatform" ItemName="_TraversalProjectReferenceWithPlatform" />
+    </GetCompatiblePlatform>
+
+    <ItemGroup Condition=" '$(_TraversalGetTargetFrameworksSucceeded)' == 'true' ">
+      <!--
+        References that do not implement GetTargetFrameworks provide no platform information.  Like static graph builds, build
+        them with their default platform.
+      -->
+      <_TraversalProjectReferenceWithPlatform Include="@(_TraversalProjectReferenceToNegotiate)"
+                                              Exclude="@(_TraversalProjectReferencePlatformPossibilities->'%(OriginalItemSpec)')"
+                                              NearestPlatform="" />
+    </ItemGroup>
+
+    <!--
+      Update the ProjectReference items in place to preserve their order.  Batching on %(Identity) pairs each ProjectReference
+      with the negotiation result for the same item spec, and the SetPlatform condition excludes duplicate items that specify
+      their own platform.  Other ProjectReference metadata must not be referenced here because it would become part of the
+      batching key and separate items from their results.  An empty NearestPlatform means the reference should build with its
+      default platform, so Platform is undefined instead of inherited.  _TraversalSetPlatform holds only negotiated platforms for the
+      Pack and Publish targets, which do not pass SetPlatform metadata.
+    -->
+    <ItemGroup>
+      <ProjectReference Condition=" '%(Identity)' != '' And '%(ProjectReference.SetPlatform)' == '' And '@(_TraversalProjectReferenceWithPlatform)' != '' ">
+        <SetPlatform Condition=" '@(_TraversalProjectReferenceWithPlatform->'%(NearestPlatform)')' != '' ">Platform=@(_TraversalProjectReferenceWithPlatform->'%(NearestPlatform)'->Distinct())</SetPlatform>
+        <_TraversalSetPlatform Condition=" '@(_TraversalProjectReferenceWithPlatform->'%(NearestPlatform)')' != '' ">Platform=@(_TraversalProjectReferenceWithPlatform->'%(NearestPlatform)'->Distinct())</_TraversalSetPlatform>
+        <_TraversalUndefinePlatform Condition=" '@(_TraversalProjectReferenceWithPlatform->'%(NearestPlatform)')' == '' ">true</_TraversalUndefinePlatform>
+      </ProjectReference>
+
+      <ProjectReference Condition=" '%(ProjectReference._TraversalUndefinePlatform)' == 'true' ">
+        <UndefineProperties>%(ProjectReference.UndefineProperties);Platform</UndefineProperties>
+        <_TraversalUndefinePlatform />
+      </ProjectReference>
+
+      <_TraversalProjectReferenceToNegotiate Remove="@(_TraversalProjectReferenceToNegotiate)" />
+      <_TraversalProjectReferencePlatformPossibilities Remove="@(_TraversalProjectReferencePlatformPossibilities)" />
+      <_TraversalProjectReferenceWithPlatform Remove="@(_TraversalProjectReferenceWithPlatform)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="Build"
-          DependsOnTargets="$(BuildDependsOn)"
+          DependsOnTargets="$(BuildDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' "
           Returns="@(CollectedBuildOutput)">
     <MSBuild Projects="@(ProjectReference)"
@@ -162,7 +241,7 @@
   </Target>
 
   <Target Name="Clean"
-          DependsOnTargets="$(CleanDependsOn)"
+          DependsOnTargets="$(CleanDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Targets="Clean"
@@ -185,7 +264,7 @@
           Returns="@(CollectedBuildOutput)" />
 
   <Target Name="Test"
-          DependsOnTargets="$(TestDependsOn)"
+          DependsOnTargets="$(TestDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Targets="Test"
@@ -203,7 +282,7 @@
   </Target>
 
   <Target Name="VSTest"
-          DependsOnTargets="$(VSTestDependsOn)"
+          DependsOnTargets="$(VSTestDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Targets="VSTest"
@@ -221,9 +300,10 @@
   </Target>
 
   <Target Name="Pack"
-          DependsOnTargets="$(PackDependsOn)"
+          DependsOnTargets="$(PackDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
+             Properties="%(ProjectReference._TraversalSetPlatform)"
              Targets="Pack"
              Condition="'%(ProjectReference.Pack)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PackInParallel)',
@@ -238,10 +318,10 @@
   </Target>
 
   <Target Name="Publish"
-          DependsOnTargets="$(PublishDependsOn)"
+          DependsOnTargets="$(PublishDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
-             Properties="$(TraversalPublishGlobalProperties)"
+             Properties="$(TraversalPublishGlobalProperties);%(ProjectReference._TraversalSetPlatform)"
              Targets="Publish"
              Condition="'%(ProjectReference.Publish)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PublishInParallel)',
@@ -256,7 +336,7 @@
   </Target>
 
   <Target Name="PublishContainer"
-          DependsOnTargets="$(PublishContainerDependsOn)"
+          DependsOnTargets="$(PublishContainerDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Condition=" '$(IsGraphBuild)' != 'true' "
           Returns="@(CollectedBuildOutput)">
     <MSBuild Projects="@(ProjectReference)"
@@ -277,7 +357,7 @@
   </Target>
 
   <Target Name="GetTargetPath"
-          DependsOnTargets="$(GetTargetPathDependsOn)"
+          DependsOnTargets="$(GetTargetPathDependsOn);_GetTraversalProjectReferencePlatformProperties"
           Returns="@(CollectedBuildOutput)">
     <MSBuild Projects="@(ProjectReference)"
              Condition="'%(ProjectReference.Build)' != 'false'"
@@ -293,6 +373,7 @@
   </Target>
 
   <Target Name="GetProjectsToSkip"
+          DependsOnTargets="_GetTraversalProjectReferencePlatformProperties"
           Returns="@(ProjectToSkip)">
     <MSBuild Projects="@(ProjectReference)"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.BuildInParallel)', '$(BuildInParallel)'))"
@@ -307,6 +388,13 @@
   </Target>
 
   <Target Name="GetTargetPathWithTargetPlatformMoniker" />
+
+  <!--
+    Traversal projects negotiate platforms in _GetTraversalProjectReferencePlatformProperties.  The common targets' negotiation
+    produces items that traversal targets do not use, and because traversal project references skip GetTargetFrameworks, it
+    only logs MSB3982 warnings.
+  -->
+  <Target Name="_GetProjectReferencePlatformProperties" />
 
   <!--
     Traversal projects do not build anything and should not check for invalid configuration/platform.

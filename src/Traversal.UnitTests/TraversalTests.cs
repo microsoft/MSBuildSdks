@@ -422,6 +422,205 @@ namespace Microsoft.Build.Traversal.UnitTests
             }
         }
 
+        [Theory]
+        [InlineData("Build", true, false)]
+        [InlineData("Build", true, true)]
+        [InlineData("Build", false, false)]
+        [InlineData("Build", false, true)]
+        [InlineData("Clean", true, false)]
+        [InlineData("Clean", true, true)]
+        public void ProjectReferencePlatformMatchesStaticGraph(string target, bool enableDynamicPlatformResolution, bool isGraphBuild)
+        {
+            ProjectCreator CreateProject(string name, string platforms, string defaultPlatform)
+            {
+                return ProjectCreator.Create(path: GetTempFile(Path.Combine(name, $"{name}.proj")), defaultTargets: "Build")
+                    .Property("GlobalPlatform", "$(Platform)")
+                    .Property("Platform", defaultPlatform, condition: "'$(Platform)' == ''")
+                    .Property("Platforms", platforms)
+                    .Target("GetTargetFrameworks", returns: "@(_ThisProjectBuildMetadata)")
+                        .ItemInclude(
+                            "_ThisProjectBuildMetadata",
+                            "$(MSBuildProjectFullPath)",
+                            metadata: new Dictionary<string, string>
+                            {
+                                ["Platform"] = "$(Platform)",
+                                ["Platforms"] = "$(Platforms)",
+                            })
+                    .Target(target)
+                        .TaskMessage($"{name}: Platform='$(GlobalPlatform)'", MessageImportance.High)
+                    .Save();
+            }
+
+            ProjectCreator anyCpuProject = CreateProject("AnyCpu", "AnyCPU", "AnyCPU");
+            ProjectCreator multiPlatformProject = CreateProject("MultiPlatform", "x86;x64", "x86");
+            ProjectCreator setPlatformProject = CreateProject("SetPlatform", "AnyCPU;x86;x64", "AnyCPU");
+            ProjectCreator anyCpuWithUndefineProject = CreateProject("AnyCpuWithUndefine", "AnyCPU", "AnyCPU");
+            ProjectCreator anyCpuFallbackWithUndefineProject = CreateProject("AnyCpuFallbackWithUndefine", "AnyCPU;x86", "x86");
+            ProjectCreator noGetTargetFrameworksProject = ProjectCreator.Create(path: GetTempFile(Path.Combine("NoGetTargetFrameworks", "NoGetTargetFrameworks.proj")), defaultTargets: "Build")
+                .Property("GlobalPlatform", "$(Platform)")
+                .Target(target)
+                    .TaskMessage("NoGetTargetFrameworks: Platform='$(GlobalPlatform)'", MessageImportance.High)
+                .Save();
+
+            ProjectCreator traversalProject = ProjectCreator.Templates.TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    customAction: creator =>
+                    {
+                        creator
+                            .Property("EnableDynamicPlatformResolution", enableDynamicPlatformResolution.ToString())
+                            .ItemProjectReference(anyCpuProject)
+                            .ItemProjectReference(multiPlatformProject)
+                            .ItemProjectReference(setPlatformProject)
+                            .ItemProjectReference(setPlatformProject, metadata: new Dictionary<string, string> { ["SetPlatform"] = "Platform=x86" })
+                            .ItemProjectReference(anyCpuWithUndefineProject, metadata: new Dictionary<string, string> { ["UndefineProperties"] = "Unused" })
+                            .ItemProjectReference(anyCpuFallbackWithUndefineProject, metadata: new Dictionary<string, string> { ["UndefineProperties"] = "Unused" })
+                            .ItemProjectReference(noGetTargetFrameworksProject);
+                    })
+                .Save();
+
+            BuildOutput buildOutput = BuildTraversalWithPlatformX64(traversalProject, target, isGraphBuild);
+
+            buildOutput.Messages.High.Where(i => i.Contains("Platform=")).ShouldBe(
+                enableDynamicPlatformResolution
+                    ? new[] { "AnyCpu: Platform=''", "MultiPlatform: Platform='x64'", "SetPlatform: Platform='x64'", "SetPlatform: Platform='x86'", "AnyCpuWithUndefine: Platform=''", "AnyCpuFallbackWithUndefine: Platform='AnyCPU'", "NoGetTargetFrameworks: Platform=''" }
+                    : new[] { "AnyCpu: Platform='x64'", "MultiPlatform: Platform='x64'", "SetPlatform: Platform='x64'", "SetPlatform: Platform='x86'", "AnyCpuWithUndefine: Platform='x64'", "AnyCpuFallbackWithUndefine: Platform='x64'", "NoGetTargetFrameworks: Platform='x64'" },
+                ignoreOrder: true,
+                customMessage: buildOutput.GetConsoleLog());
+
+            buildOutput.Warnings.ShouldBeEmpty(buildOutput.GetConsoleLog());
+        }
+
+        [Fact]
+        public void FailedPlatformNegotiationKeepsTraversalPlatform()
+        {
+            ProjectCreator multiPlatformProject = ProjectCreator.Create(path: GetTempFile(Path.Combine("MultiPlatform", "MultiPlatform.proj")), defaultTargets: "Build")
+                .Property("GlobalPlatform", "$(Platform)")
+                .Property("Platform", "x86", condition: "'$(Platform)' == ''")
+                .Property("Platforms", "x86;x64")
+                .Target("GetTargetFrameworks", returns: "@(_ThisProjectBuildMetadata)")
+                    .ItemInclude(
+                        "_ThisProjectBuildMetadata",
+                        "$(MSBuildProjectFullPath)",
+                        metadata: new Dictionary<string, string>
+                        {
+                            ["Platform"] = "$(Platform)",
+                            ["Platforms"] = "$(Platforms)",
+                        })
+                .Target("Build")
+                    .TaskMessage("MultiPlatform: Platform='$(GlobalPlatform)'", MessageImportance.High)
+                .Save();
+
+            ProjectCreator brokenProject = ProjectCreator.Create(path: GetTempFile(Path.Combine("Broken", "Broken.proj")), defaultTargets: "Build")
+                .Target("GetTargetFrameworks")
+                    .TaskError("GetTargetFrameworks failed")
+                .Target("Build")
+                .Save();
+
+            ProjectCreator
+                .Templates
+                .TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    projectCollection: new ProjectCollection(new Dictionary<string, string> { ["Platform"] = "x64" }),
+                    customAction: creator => creator
+                        .Property("EnableDynamicPlatformResolution", bool.TrueString)
+                        .Property("ContinueOnError", bool.TrueString)
+                        .ItemProjectReference(multiPlatformProject)
+                        .ItemProjectReference(brokenProject))
+                .Save()
+                .TryBuild("Build", out bool _, out BuildOutput buildOutput);
+
+            buildOutput.Messages.High.ShouldContain("MultiPlatform: Platform='x64'", buildOutput.GetConsoleLog());
+        }
+
+        [Theory]
+        [InlineData("Pack", false)]
+        [InlineData("Pack", true)]
+        [InlineData("Publish", false)]
+        [InlineData("Publish", true)]
+        public void NegotiatedPlatformIsUsedByPackAndPublish(string target, bool isGraphBuild)
+        {
+            ProjectCreator anyCpuFallbackProject = ProjectCreator.Create(path: GetTempFile(Path.Combine("AnyCpuFallback", "AnyCpuFallback.proj")), defaultTargets: "Build")
+                .Property("GlobalPlatform", "$(Platform)")
+                .Property("Platform", "x86", condition: "'$(Platform)' == ''")
+                .Property("Platforms", "AnyCPU;x86")
+                .Target("GetTargetFrameworks", returns: "@(_ThisProjectBuildMetadata)")
+                    .ItemInclude(
+                        "_ThisProjectBuildMetadata",
+                        "$(MSBuildProjectFullPath)",
+                        metadata: new Dictionary<string, string>
+                        {
+                            ["Platform"] = "$(Platform)",
+                            ["Platforms"] = "$(Platforms)",
+                        })
+                .Target("Build")
+                .Target(target)
+                    .TaskMessage("AnyCpuFallback: Platform='$(GlobalPlatform)'", MessageImportance.High)
+                .Save();
+
+            ProjectCreator traversalProject = ProjectCreator.Templates.TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    customAction: creator => creator
+                        .Property("EnableDynamicPlatformResolution", bool.TrueString)
+                        .ItemProjectReference(anyCpuFallbackProject))
+                .Save();
+
+            BuildOutput buildOutput = BuildTraversalWithPlatformX64(traversalProject, target, isGraphBuild);
+
+            buildOutput.Messages.High.ShouldContain("AnyCpuFallback: Platform='AnyCPU'", buildOutput.GetConsoleLog());
+        }
+
+        [Theory]
+        [InlineData(null, null, "Win32")]
+        [InlineData("false", null, "")]
+        [InlineData(null, "x86=ARM64", "ARM64")]
+        public void NativeProjectReferencePlatformUsesDefaultLookupTable(string useDefaultPlatformLookupTables, string platformLookupTableMetadata, string expectedPlatform)
+        {
+            ProjectCreator nativeProject = ProjectCreator.Create(path: GetTempFile(Path.Combine("Native", "Native.vcxproj")), defaultTargets: "Build")
+                .Property("GlobalPlatform", "$(Platform)")
+                .Property("Platform", "x64", condition: "'$(Platform)' == ''")
+                .Target("GetTargetFrameworks", returns: "@(_ThisProjectBuildMetadata)")
+                    .ItemInclude(
+                        "_ThisProjectBuildMetadata",
+                        "$(MSBuildProjectFullPath)",
+                        metadata: new Dictionary<string, string>
+                        {
+                            ["IsVcxOrNativeProj"] = "true",
+                            ["Platform"] = "$(Platform)",
+                            ["Platforms"] = "Win32;x64;ARM64",
+                        })
+                .Target("Build")
+                    .TaskMessage("Native: Platform='$(GlobalPlatform)'", MessageImportance.High)
+                .Save();
+
+            ProjectCreator
+                .Templates
+                .TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    projectCollection: new ProjectCollection(new Dictionary<string, string> { ["Platform"] = "x86" }),
+                    customAction: creator =>
+                    {
+                        creator
+                            .Property("EnableDynamicPlatformResolution", bool.TrueString)
+                            .Property("UseDefaultPlatformLookupTables", useDefaultPlatformLookupTables)
+                            .ItemProjectReference(nativeProject, metadata: platformLookupTableMetadata == null ? null : new Dictionary<string, string> { ["PlatformLookupTable"] = platformLookupTableMetadata });
+                    })
+                .Save()
+                .TryBuild("Build", out bool result, out BuildOutput buildOutput);
+
+            result.ShouldBeTrue(buildOutput.GetConsoleLog());
+
+            buildOutput.Messages.High.ShouldContain($"Native: Platform='{expectedPlatform}'", buildOutput.GetConsoleLog());
+
+            if (expectedPlatform == string.Empty)
+            {
+                buildOutput.Warnings.ShouldHaveSingleItem(buildOutput.GetConsoleLog()).ShouldContain("Native.vcxproj");
+            }
+            else
+            {
+                buildOutput.Warnings.ShouldBeEmpty(buildOutput.GetConsoleLog());
+            }
+        }
+
         [Fact]
         public void TraversalsCanSkipProjects()
         {
@@ -604,6 +803,33 @@ namespace Microsoft.Build.Traversal.UnitTests
                     buildManager.EndBuild();
                 }
             }
+        }
+
+        private static BuildOutput BuildTraversalWithPlatformX64(ProjectCreator traversalProject, string target, bool isGraphBuild)
+        {
+            BuildOutput buildOutput = BuildOutput.Create();
+            Dictionary<string, string> globalProperties = new Dictionary<string, string> { ["Platform"] = "x64" };
+
+            using (BuildManager buildManager = new BuildManager())
+            using (ProjectCollection projectCollection = new ProjectCollection())
+            {
+                try
+                {
+                    buildManager.BeginBuild(new BuildParameters(projectCollection) { Loggers = new ILogger[] { buildOutput } });
+
+                    BuildResultCode result = isGraphBuild
+                        ? buildManager.BuildRequest(new GraphBuildRequestData(new[] { new ProjectGraphEntryPoint(traversalProject.FullPath, globalProperties) }, targetsToBuild: new[] { target })).OverallResult
+                        : buildManager.BuildRequest(new BuildRequestData(traversalProject.FullPath, globalProperties, toolsVersion: null, targetsToBuild: new[] { target }, hostServices: null)).OverallResult;
+
+                    result.ShouldBe(BuildResultCode.Success, buildOutput.GetConsoleLog());
+                }
+                finally
+                {
+                    buildManager.EndBuild();
+                }
+            }
+
+            return buildOutput;
         }
     }
 }

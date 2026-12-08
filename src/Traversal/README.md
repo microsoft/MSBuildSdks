@@ -132,6 +132,30 @@ SkipProjects:
   Skipping project "D:\MySource\src\MyVSExtension\MyVSExtension.csproj". Visual Studio Extension (VSIX) projects cannot be built with dotnet.exe and require you to use msbuild.exe or Visual Studio.
 ```
 
+## Platform Negotiation
+Set `EnableDynamicPlatformResolution` to `true` in a traversal project to have it negotiate the `Platform` of each `ProjectReference`
+the same way MSBuild does for project references and static graph builds (`-graph`).  Without it, each project reference inherits the
+traversal project's `Platform`.
+
+```xml
+<Project Sdk="Microsoft.Build.Traversal">
+  <PropertyGroup>
+    <EnableDynamicPlatformResolution>true</EnableDynamicPlatformResolution>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="src\**\*.*proj" />
+  </ItemGroup>
+</Project>
+```
+
+For example, building with `/Property:Platform=x64` builds a project with `<Platforms>x86;x64</Platforms>` as `x64`, and builds an
+`AnyCPU` project without a `Platform` global property so it builds with its default platform.  Project references that set
+`SetPlatform` metadata are not negotiated.  Projects that do not implement the `GetTargetFrameworks` target, such as projects that
+don't import the common targets, provide no platform information and are built with their default platform.  Like other managed projects,
+traversal projects map `x86` to `Win32` for C++ project references unless `PlatformLookupTable` or `UseDefaultPlatformLookupTables`
+is set.  Traversal projects advertise `<Platforms>AnyCPU</Platforms>` by default, so a referenced
+traversal project is also built with its default platform unless you set its `Platforms` property to the platforms it should pass through.
+
 ## Extensibility
 
 Setting the following properties control how Traversal works.
