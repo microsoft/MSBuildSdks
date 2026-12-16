@@ -9,6 +9,7 @@
             Returns="@(ProjectToSkip)">
     <MSBuild BuildInParallel="True"
              Properties="BuildingSolutionFile=true; CurrentSolutionConfigurationContents=$(CurrentSolutionConfigurationContents); SolutionDir=$(SolutionDir); SolutionExt=$(SolutionExt); SolutionFileName=$(SolutionFileName); SolutionName=$(SolutionName); SolutionPath=$(SolutionPath);"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$([MSBuild]::ValueOrDefault('%(ProjectReference.SkipNonexistentProjects)', $([MSBuild]::ValueOrDefault('$(SkipNonexistentProjects)', 'true'))))"
              SkipNonexistentTargets="$([MSBuild]::ValueOrDefault('%(ProjectReference.SkipNonexistentTargets)', $([MSBuild]::ValueOrDefault('$(SkipNonexistentTargets)', 'true'))))"
              Projects="@(ProjectReference)"

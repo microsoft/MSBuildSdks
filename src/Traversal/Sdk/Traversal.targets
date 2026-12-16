@@ -161,7 +161,7 @@
     <MSBuild Projects="@(_TraversalProjectReferenceToNegotiate)"
              Targets="GetTargetFrameworks"
              BuildInParallel="$(BuildInParallel)"
-             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;Platform;Configuration"
+             RemoveProperties="%(_TraversalProjectReferenceToNegotiate.GlobalPropertiesToRemove);TargetFramework;RuntimeIdentifier;SelfContained;Platform;Configuration"
              SkipNonexistentTargets="true"
              ContinueOnError="$(ContinueOnError)"
              Condition=" '@(_TraversalProjectReferenceToNegotiate)' != '' ">
@@ -231,6 +231,7 @@
              Condition="'%(ProjectReference.Build)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.BuildInParallel)', '$(BuildInParallel)'))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -252,6 +253,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -275,6 +277,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -293,6 +296,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -304,6 +308,7 @@
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Properties="%(ProjectReference._TraversalSetPlatform)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              Targets="Pack"
              Condition="'%(ProjectReference.Pack)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PackInParallel)',
@@ -322,6 +327,7 @@
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Properties="$(TraversalPublishGlobalProperties);%(ProjectReference._TraversalSetPlatform)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              Targets="Publish"
              Condition="'%(ProjectReference.Publish)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PublishInParallel)',
@@ -341,6 +347,7 @@
           Returns="@(CollectedBuildOutput)">
     <MSBuild Projects="@(ProjectReference)"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              Targets="PublishContainer"
              Condition="'%(ProjectReference.Publish)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PublishInParallel)',
@@ -367,6 +374,7 @@
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              ContinueOnError="$(ContinueOnError)">
       <Output TaskParameter="TargetOutputs" ItemName="CollectedBuildOutput" />
     </MSBuild>
@@ -378,6 +386,7 @@
     <MSBuild Projects="@(ProjectReference)"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.BuildInParallel)', '$(BuildInParallel)'))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="true"
              StopOnFirstFailure="$(StopOnFirstFailure)"

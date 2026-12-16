@@ -3,6 +3,7 @@
 // Licensed under the MIT license.
 
 using Microsoft.Build.Execution;
+using Microsoft.Build.Framework;
 using Microsoft.Build.UnitTests.Common;
 using Microsoft.Build.Utilities.ProjectCreation;
 using Shouldly;
@@ -14,6 +15,36 @@ namespace Microsoft.Build.Traversal.UnitTests
 {
     public class SolutionTests : MSBuildSdkTestBase
     {
+        [Fact]
+        public void SolutionProjectReferenceGlobalPropertiesToRemoveIsRespected()
+        {
+            ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
+                .Target("ShouldSkipProject")
+                    .TaskMessage("ShouldSkipProject: $(RemoveMe) / $(KeepMe)", MessageImportance.High)
+                .Save();
+
+            ProjectCreator solution = ProjectCreator.Templates.SolutionMetaproj(TestRootPath, child)
+                .ItemUpdate("ProjectReference", child.FullPath, metadata: new Dictionary<string, string>
+                {
+                    ["GlobalPropertiesToRemove"] = "RemoveMe",
+                })
+                .Save();
+
+            ProjectCreator.Create(path: GetTempFile("parent.proj"))
+                .Target("Build")
+                    .Task("MSBuild", parameters: new Dictionary<string, string>
+                    {
+                        ["Projects"] = solution.FullPath,
+                        ["Targets"] = "GetProjectsToSkip",
+                        ["Properties"] = "RemoveMe=remove;KeepMe=keep",
+                    })
+                .Save()
+                .TryBuild("Build", out bool result, out BuildOutput buildOutput);
+
+            result.ShouldBeTrue(buildOutput.GetConsoleLog());
+            buildOutput.Messages.High.ShouldContain("ShouldSkipProject:  / keep", buildOutput.GetConsoleLog());
+        }
+
         [Fact]
         public void SolutionsCanSkipProjects()
         {
