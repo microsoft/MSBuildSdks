@@ -191,6 +191,82 @@ namespace Microsoft.Build.Traversal.UnitTests
         }
 
         [Theory]
+        [InlineData("Build", "Build")]
+        [InlineData("Clean", "Clean")]
+        [InlineData("Pack", "Pack")]
+        [InlineData("Publish", "Publish")]
+        [InlineData("PublishContainer", "PublishContainer")]
+        [InlineData("Test", "Test")]
+        [InlineData("VSTest", "VSTest")]
+        [InlineData("GetTargetPath", "GetTargetPath")]
+        [InlineData("GetProjectsToSkip", "ShouldSkipProject")]
+        public void ProjectReferenceGlobalPropertiesToRemoveIsRespected(string target, string childTarget)
+        {
+            ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
+                .Target("Build")
+                .Target(childTarget)
+                    .TaskMessage($"{childTarget}: $(RemoveMe) / $(AlsoRemoveMe) / $(RemoveEverywhere) / $(KeepMe) / $(Extra)", MessageImportance.High)
+                .Save();
+
+            ProjectCreator.Templates.TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    projectCollection: new ProjectCollection(new Dictionary<string, string>
+                    {
+                        ["RemoveMe"] = "one",
+                        ["AlsoRemoveMe"] = "two",
+                        ["RemoveEverywhere"] = "shared",
+                        ["KeepMe"] = "keep",
+                        ["_GlobalPropertiesToRemoveFromProjectReferences"] = ";RemoveEverywhere",
+                    }),
+                    customAction: creator => creator
+                        .Property("TraversalGlobalProperties", "Extra=extra")
+                        .ItemProjectReference(child)
+                        .ItemProjectReference(child, metadata: new Dictionary<string, string>
+                        {
+                            ["GlobalPropertiesToRemove"] = "RemoveMe;AlsoRemoveMe",
+                        }))
+                .Save()
+                .TryBuild(target, out bool result, out BuildOutput buildOutput);
+
+            result.ShouldBeTrue(buildOutput.GetConsoleLog());
+            buildOutput.Messages.High.Where(message => message.StartsWith($"{childTarget}: ")).ShouldBe(
+                new[] { $"{childTarget}: one / two /  / keep / extra", $"{childTarget}:  /  /  / keep / extra" },
+                ignoreOrder: true,
+                customMessage: buildOutput.GetConsoleLog());
+        }
+
+        [Fact]
+        public void PlatformNegotiationRespectsGlobalPropertiesToRemove()
+        {
+            ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
+                .Target("GetTargetFrameworks")
+                    .TaskMessage("Negotiation: $(RemoveMe) / $(RemoveEverywhere) / $(KeepMe)", MessageImportance.High)
+                .Target("Build")
+                .Save();
+
+            ProjectCreator.Templates.TraversalProject(
+                    path: GetTempFile("dirs.proj"),
+                    projectCollection: new ProjectCollection(new Dictionary<string, string>
+                    {
+                        ["RemoveMe"] = "remove",
+                        ["RemoveEverywhere"] = "shared",
+                        ["KeepMe"] = "keep",
+                        ["_GlobalPropertiesToRemoveFromProjectReferences"] = ";RemoveEverywhere",
+                    }),
+                    customAction: creator => creator
+                        .Property("EnableDynamicPlatformResolution", bool.TrueString)
+                        .ItemProjectReference(child, metadata: new Dictionary<string, string>
+                        {
+                            ["GlobalPropertiesToRemove"] = "RemoveMe",
+                        }))
+                .Save()
+                .TryBuild("Build", out bool result, out BuildOutput buildOutput);
+
+            result.ShouldBeTrue(buildOutput.GetConsoleLog());
+            buildOutput.Messages.High.ShouldContain("Negotiation:  /  / keep", buildOutput.GetConsoleLog());
+        }
+
+        [Theory]
         [InlineData("AutomaticallyUseReferenceAssemblyPackages", "true", "true")]
         [InlineData("AutomaticallyUseReferenceAssemblyPackages", null, "false")]
         [InlineData("BuildInParallel", "false", "false")]
