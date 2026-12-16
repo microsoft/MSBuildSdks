@@ -205,7 +205,7 @@ namespace Microsoft.Build.Traversal.UnitTests
             ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
                 .Target("Build")
                 .Target(childTarget)
-                    .TaskMessage($"{childTarget}: $(RemoveMe) / $(AlsoRemoveMe) / $(KeepMe) / $(Extra)", MessageImportance.High)
+                    .TaskMessage($"{childTarget}: $(RemoveMe) / $(AlsoRemoveMe) / $(RemoveEverywhere) / $(KeepMe) / $(Extra)", MessageImportance.High)
                 .Save();
 
             ProjectCreator.Templates.TraversalProject(
@@ -214,7 +214,9 @@ namespace Microsoft.Build.Traversal.UnitTests
                     {
                         ["RemoveMe"] = "one",
                         ["AlsoRemoveMe"] = "two",
+                        ["RemoveEverywhere"] = "shared",
                         ["KeepMe"] = "keep",
+                        ["_GlobalPropertiesToRemoveFromProjectReferences"] = ";RemoveEverywhere",
                     }),
                     customAction: creator => creator
                         .Property("TraversalGlobalProperties", "Extra=extra")
@@ -228,7 +230,7 @@ namespace Microsoft.Build.Traversal.UnitTests
 
             result.ShouldBeTrue(buildOutput.GetConsoleLog());
             buildOutput.Messages.High.Where(message => message.StartsWith($"{childTarget}: ")).ShouldBe(
-                new[] { $"{childTarget}: one / two / keep / extra", $"{childTarget}:  /  / keep / extra" },
+                new[] { $"{childTarget}: one / two /  / keep / extra", $"{childTarget}:  /  /  / keep / extra" },
                 ignoreOrder: true,
                 customMessage: buildOutput.GetConsoleLog());
         }
@@ -238,7 +240,7 @@ namespace Microsoft.Build.Traversal.UnitTests
         {
             ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
                 .Target("GetTargetFrameworks")
-                    .TaskMessage("Negotiation: $(RemoveMe) / $(KeepMe)", MessageImportance.High)
+                    .TaskMessage("Negotiation: $(RemoveMe) / $(RemoveEverywhere) / $(KeepMe)", MessageImportance.High)
                 .Target("Build")
                 .Save();
 
@@ -247,7 +249,9 @@ namespace Microsoft.Build.Traversal.UnitTests
                     projectCollection: new ProjectCollection(new Dictionary<string, string>
                     {
                         ["RemoveMe"] = "remove",
+                        ["RemoveEverywhere"] = "shared",
                         ["KeepMe"] = "keep",
+                        ["_GlobalPropertiesToRemoveFromProjectReferences"] = ";RemoveEverywhere",
                     }),
                     customAction: creator => creator
                         .Property("EnableDynamicPlatformResolution", bool.TrueString)
@@ -259,7 +263,7 @@ namespace Microsoft.Build.Traversal.UnitTests
                 .TryBuild("Build", out bool result, out BuildOutput buildOutput);
 
             result.ShouldBeTrue(buildOutput.GetConsoleLog());
-            buildOutput.Messages.High.ShouldContain("Negotiation:  / keep", buildOutput.GetConsoleLog());
+            buildOutput.Messages.High.ShouldContain("Negotiation:  /  / keep", buildOutput.GetConsoleLog());
         }
 
         [Theory]

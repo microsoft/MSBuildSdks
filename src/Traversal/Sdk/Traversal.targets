@@ -161,7 +161,7 @@
     <MSBuild Projects="@(_TraversalProjectReferenceToNegotiate)"
              Targets="GetTargetFrameworks"
              BuildInParallel="$(BuildInParallel)"
-             RemoveProperties="%(_TraversalProjectReferenceToNegotiate.GlobalPropertiesToRemove);TargetFramework;RuntimeIdentifier;SelfContained;Platform;Configuration"
+             RemoveProperties="%(_TraversalProjectReferenceToNegotiate.GlobalPropertiesToRemove);TargetFramework;RuntimeIdentifier;SelfContained;Platform;Configuration;$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentTargets="true"
              ContinueOnError="$(ContinueOnError)"
              Condition=" '@(_TraversalProjectReferenceToNegotiate)' != '' ">
@@ -231,7 +231,7 @@
              Condition="'%(ProjectReference.Build)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.BuildInParallel)', '$(BuildInParallel)'))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -253,7 +253,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -277,7 +277,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -296,7 +296,7 @@
                                 ))
                                ))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
@@ -308,7 +308,7 @@
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Properties="%(ProjectReference._TraversalSetPlatform)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              Targets="Pack"
              Condition="'%(ProjectReference.Pack)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PackInParallel)',
@@ -327,7 +327,7 @@
           Condition=" '$(IsGraphBuild)' != 'true' ">
     <MSBuild Projects="@(ProjectReference)"
              Properties="$(TraversalPublishGlobalProperties);%(ProjectReference._TraversalSetPlatform)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              Targets="Publish"
              Condition="'%(ProjectReference.Publish)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PublishInParallel)',
@@ -347,7 +347,7 @@
           Returns="@(CollectedBuildOutput)">
     <MSBuild Projects="@(ProjectReference)"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              Targets="PublishContainer"
              Condition="'%(ProjectReference.Publish)' != 'false'"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.PublishInParallel)',
@@ -374,7 +374,7 @@
              SkipNonexistentTargets="$(SkipNonexistentTargets)"
              StopOnFirstFailure="$(StopOnFirstFailure)"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              ContinueOnError="$(ContinueOnError)">
       <Output TaskParameter="TargetOutputs" ItemName="CollectedBuildOutput" />
     </MSBuild>
@@ -386,7 +386,7 @@
     <MSBuild Projects="@(ProjectReference)"
              BuildInParallel="$([MSBuild]::ValueOrDefault('%(ProjectReference.BuildInParallel)', '$(BuildInParallel)'))"
              Properties="%(ProjectReference.SetConfiguration); %(ProjectReference.SetPlatform); %(ProjectReference.SetTargetFramework)"
-             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove);$(_GlobalPropertiesToRemoveFromProjectReferences)"
              SkipNonexistentProjects="$(SkipNonexistentProjects)"
              SkipNonexistentTargets="true"
              StopOnFirstFailure="$(StopOnFirstFailure)"

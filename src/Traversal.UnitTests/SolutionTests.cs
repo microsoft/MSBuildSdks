@@ -20,7 +20,7 @@ namespace Microsoft.Build.Traversal.UnitTests
         {
             ProjectCreator child = ProjectCreator.Create(path: GetTempFile("child.proj"))
                 .Target("ShouldSkipProject")
-                    .TaskMessage("ShouldSkipProject: $(RemoveMe) / $(KeepMe)", MessageImportance.High)
+                    .TaskMessage("ShouldSkipProject: $(RemoveMe) / $(RemoveEverywhere) / $(KeepMe)", MessageImportance.High)
                 .Save();
 
             ProjectCreator solution = ProjectCreator.Templates.SolutionMetaproj(TestRootPath, child)
@@ -36,13 +36,13 @@ namespace Microsoft.Build.Traversal.UnitTests
                     {
                         ["Projects"] = solution.FullPath,
                         ["Targets"] = "GetProjectsToSkip",
-                        ["Properties"] = "RemoveMe=remove;KeepMe=keep",
+                        ["Properties"] = "RemoveMe=remove;RemoveEverywhere=shared;KeepMe=keep;_GlobalPropertiesToRemoveFromProjectReferences=RemoveEverywhere",
                     })
                 .Save()
                 .TryBuild("Build", out bool result, out BuildOutput buildOutput);
 
             result.ShouldBeTrue(buildOutput.GetConsoleLog());
-            buildOutput.Messages.High.ShouldContain("ShouldSkipProject:  / keep", buildOutput.GetConsoleLog());
+            buildOutput.Messages.High.ShouldContain("ShouldSkipProject:  /  / keep", buildOutput.GetConsoleLog());
         }
 
         [Fact]
