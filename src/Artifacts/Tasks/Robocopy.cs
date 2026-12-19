@@ -22,6 +22,7 @@ namespace Microsoft.Build.Artifacts.Tasks
     /// <summary>
     /// MSBuild Task that copies files and directories.
     /// </summary>
+    [MSBuildMultiThreadableTask]
     public class Robocopy : Task
     {
         internal const int ErrorSharingViolation = 32;
@@ -95,6 +96,12 @@ namespace Microsoft.Build.Artifacts.Tasks
         /// Gets or sets a value indicating whether to disable copy-on-write linking if the links are available.
         /// </summary>
         public bool DisableCopyOnWrite { get; set; }
+
+        /// <summary>
+        /// Gets or sets the directory used to resolve relative source and destination paths.
+        /// When not set, relative paths are resolved against the process current directory.
+        /// </summary>
+        public string? ProjectDirectory { get; set; }
 
         internal IFileSystem FileSystem { get; set; } = Artifacts.FileSystem.Instance;
 
@@ -471,7 +478,7 @@ namespace Microsoft.Build.Artifacts.Tasks
 
             foreach (ITaskItem item in Sources)
             {
-                if (RobocopyMetadata.TryParse(item, Log, FileSystem.DirectoryExists, out RobocopyMetadata metadata))
+                if (RobocopyMetadata.TryParse(item, Log, FileSystem.DirectoryExists, ProjectDirectory, out RobocopyMetadata metadata))
                 {
                     allSources.Add(metadata);
                 }

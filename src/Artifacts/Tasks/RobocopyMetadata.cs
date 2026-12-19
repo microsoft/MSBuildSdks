@@ -61,7 +61,7 @@ namespace Microsoft.Build.Artifacts.Tasks
 
         private bool OnlyNewer { get; set; }
 
-        public static bool TryParse(ITaskItem item, TaskLoggingHelper log, Func<string, bool> directoryExists, out RobocopyMetadata metadata)
+        public static bool TryParse(ITaskItem item, TaskLoggingHelper log, Func<string, bool> directoryExists, string projectDirectory, out RobocopyMetadata metadata)
         {
             metadata = null;
 
@@ -81,7 +81,7 @@ namespace Microsoft.Build.Artifacts.Tasks
             string source;
             try
             {
-                source = Path.GetFullPath(item.ItemSpec).TrimEnd(Path.DirectorySeparatorChar);
+                source = GetFullPath(item.ItemSpec, projectDirectory).TrimEnd(Path.DirectorySeparatorChar);
             }
             catch (Exception e)
             {
@@ -109,7 +109,7 @@ namespace Microsoft.Build.Artifacts.Tasks
 
                 try
                 {
-                    metadata.DestinationFolders.Add(Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar));
+                    metadata.DestinationFolders.Add(GetFullPath(destination, projectDirectory).TrimEnd(Path.DirectorySeparatorChar));
                 }
                 catch (Exception e)
                 {
@@ -282,6 +282,11 @@ namespace Microsoft.Build.Artifacts.Tasks
             bool shouldCopy = OnlyNewer && sourceWrite > destWrite || !OnlyNewer && sourceWrite != destWrite;
 
             return shouldCopy;
+        }
+
+        private static string GetFullPath(string path, string projectDirectory)
+        {
+            return Path.GetFullPath(string.IsNullOrEmpty(projectDirectory) ? path : Path.Combine(projectDirectory, path));
         }
 
         private string DumpString(string[] noWild, Regex[] wild)

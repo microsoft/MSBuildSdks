@@ -33,6 +33,8 @@ msbuild /t:Build;Test
 
 Note that running build and tests together in a single MSBuild invocation can be significantly faster than building and then in serial running tests after.
 
+The `RunVSTestTask` task supports MSBuild's [multithreaded mode](https://github.com/dotnet/msbuild/blob/main/documentation/specs/multithreading/multithreaded-msbuild.md) (`-mt`).
+
 ## Extensibility
 
 Setting the following properties control how the SDK works.
@@ -40,7 +42,7 @@ Setting the following properties control how the SDK works.
 | Property | Description |
 |-------------------------------------|-------------|
 | `VSTestToolExe` | Overrides the exe name for vstest. By default, `vstest.console.exe` is used. |
-| `VSTestToolPath` | Overrides which directory in which to look for the vstest tool. By default, the SDK looks in `%VSINSTALLDIR%\Common7\IDE\CommonExtensions\Microsoft\TestWindow\` |
+| `VSTestToolPath` | Overrides which directory in which to look for the vstest tool. By default, the SDK looks in `$(VSINSTALLDIR)\Common7\IDE\CommonExtensions\Microsoft\TestWindow\`. `$(VSINSTALLDIR)` defaults to the `VSINSTALLDIR` environment variable. |
 
 There are also various properties which map to VSTest.Console [command-line options](https://learn.microsoft.com/en-us/visualstudio/test/vstest-console-options).
 

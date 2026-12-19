@@ -21,6 +21,7 @@ namespace Microsoft.Build.Tasks
     /// <summary>
     /// A task that copies files.
     /// </summary>
+    [MSBuildMultiThreadableTask]
     public class Copy : Task, ICancelableTask
     {
         internal const string AlwaysRetryEnvVar = "MSBUILDALWAYSRETRY";
@@ -71,6 +72,11 @@ namespace Microsoft.Build.Tasks
 
         // Bool is just a placeholder, we're mainly interested in a threadsafe key set.
         private readonly ConcurrentDictionary<string, bool> _directoriesKnownToExist = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        // Absolute paths parallel to SourceFiles and DestinationFiles, used for all file system access.
+        private string[] _sourcePaths = Array.Empty<string>();
+        private string[] _destinationPaths = Array.Empty<string>();
+        private string? _destinationFolderPath;
 
         /// <summary>
         /// Force the copy to retry even when it hits ERROR_ACCESS_DENIED -- normally we wouldn't retry in this case since 
@@ -417,6 +423,8 @@ namespace Microsoft.Build.Tasks
                 return false;
             }
 
+            ResolvePaths();
+
             // Environment variable stomps on user-requested value if it's set. 
             if (Environment.GetEnvironmentVariable(AlwaysOverwriteReadOnlyFilesEnvVar) != null)
             {
@@ -482,7 +490,7 @@ namespace Microsoft.Build.Tasks
 
                 if (!copyComplete)
                 {
-                    if (DoCopyIfNecessary(new FileState(SourceFiles[i].ItemSpec), new FileState(DestinationFiles[i].ItemSpec), copyFile))
+                    if (DoCopyIfNecessary(new FileState(_sourcePaths[i]), new FileState(_destinationPaths[i]), copyFile))
                     {
                         filesActuallyCopied[destPath] = SourceFiles[i].ItemSpec;
                         copyComplete = true;
@@ -583,8 +591,8 @@ namespace Microsoft.Build.Tasks
                         if (!copyComplete)
                         {
                             if (DoCopyIfNecessary(
-                                    new FileState(sourceItem.ItemSpec),
-                                    new FileState(destItem.ItemSpec),
+                                    new FileState(_sourcePaths[fileIndex]),
+                                    new FileState(_destinationPaths[fileIndex]),
                                     copyFile))
                             {
                                 copyComplete = true;
@@ -712,6 +720,46 @@ namespace Microsoft.Build.Tasks
         }
 
         /// <summary>
+        /// Resolves absolute paths for all source and destination files without relying on the process current directory,
+        /// which is shared between projects in MSBuild's multithreaded mode.
+        /// </summary>
+        private void ResolvePaths()
+        {
+            _destinationFolderPath = DestinationFolder != null ? GetAbsolutePath(DestinationFolder) : null;
+            _sourcePaths = new string[SourceFiles!.Length];
+            _destinationPaths = new string[SourceFiles.Length];
+
+            for (int i = 0; i < SourceFiles.Length; ++i)
+            {
+                _sourcePaths[i] = GetAbsolutePath(SourceFiles[i]);
+
+                // Destination items created from DestinationFolder are not engine items, so their FullPath would resolve
+                // against the process current directory.
+                _destinationPaths[i] = _destinationFolderPath != null
+                    ? Path.Combine(_destinationFolderPath, Path.GetFileName(SourceFiles[i].ItemSpec))
+                    : GetAbsolutePath(DestinationFiles![i]);
+            }
+        }
+
+        /// <summary>
+        /// Gets the absolute path of an item. MSBuild computes the FullPath metadata of engine items against the project directory
+        /// or, in multithreaded mode, the current thread's project working directory, so this must be called on the Execute thread.
+        /// </summary>
+        private static string GetAbsolutePath(ITaskItem item)
+        {
+            string itemSpec = item.ItemSpec;
+            try
+            {
+                return Path.IsPathRooted(itemSpec) ? itemSpec : item.GetMetadata("FullPath");
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+            {
+                // Let the copy fail with its usual error for invalid paths.
+                return itemSpec;
+            }
+        }
+
+        /// <summary>
         /// Copy source to destination, unless SkipUnchangedFiles is true and they are equivalent.
         /// </summary>
         /// <returns>True if the file was copied or, on SkipUnchangedFiles, the file was equivalent.</returns>
@@ -824,7 +872,7 @@ namespace Microsoft.Build.Tasks
                                 break;
                             }
 
-                            if (DestinationFolder != null && File.Exists(DestinationFolder.ItemSpec))
+                            if (_destinationFolderPath != null && File.Exists(_destinationFolderPath))
                             {
                                 // We failed to create the DestinationFolder because it's an existing file. No sense retrying.
                                 // We don't check for this case upstream because it'd be another hit to the filesystem.

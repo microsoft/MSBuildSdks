@@ -40,7 +40,8 @@
                    VSTestTraceDataCollectorDirectoryPath="$(VSTestTraceDataCollectorDirectoryPath)"
                    VSTestNoLogo="$(VSTestNoLogo)"
                    VSTestArtifactsProcessingMode="$(VSTestArtifactsProcessingMode)"
-                   VSTestSessionCorrelationId="$(VSTestSessionCorrelationId)" />
+                   VSTestSessionCorrelationId="$(VSTestSessionCorrelationId)"
+                   VSInstallDir="$(VSINSTALLDIR)" />
   </Target>
 
   <Target Name="_TestRunStart" />
