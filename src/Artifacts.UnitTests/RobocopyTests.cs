@@ -72,6 +72,35 @@ namespace Microsoft.Build.Artifacts.UnitTests
         }
 
         [Fact]
+        public void RelativePathsResolveAgainstProjectDirectory()
+        {
+            CreateFiles("source", "foo.txt");
+            string destination = Path.Combine(TestRootPath, "destination");
+            Environment.CurrentDirectory.ShouldNotBe(TestRootPath);
+
+            ThreadSafeBuildEngine buildEngine = ThreadSafeBuildEngine.Create();
+
+            Robocopy copyArtifacts = new Robocopy
+            {
+                BuildEngine = buildEngine,
+                ProjectDirectory = TestRootPath,
+                Sources = new ITaskItem[]
+                {
+                    new MockTaskItem("source")
+                    {
+                        ["DestinationFolder"] = "destination",
+                    },
+                },
+                Sleep = _ => { },
+            };
+
+            copyArtifacts.Execute().ShouldBeTrue(buildEngine.GetConsoleLog());
+            copyArtifacts.NumFilesCopied.ShouldBe(1);
+            copyArtifacts.NumErrors.ShouldBe(0);
+            File.Exists(Path.Combine(destination, "foo.txt")).ShouldBeTrue(buildEngine.GetConsoleLog());
+        }
+
+        [Fact]
         public void RecursiveWildcards()
         {
             DirectoryInfo source = CreateFiles(

@@ -11,6 +11,9 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\MSBuildMultiThreadableTaskAttribute.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Build.Tasks.Core" PrivateAssets="All" />
   </ItemGroup>
   <ItemGroup>

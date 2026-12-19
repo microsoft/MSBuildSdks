@@ -36,6 +36,7 @@
       ShowDiagnosticTrace="$(ArtifactsShowDiagnostics)"
       ShowErrorOnRetry="$([MSBuild]::ValueOrDefault($(ArtifactsShowErrorOnRetry), 'true'))"
       DisableCopyOnWrite="$([MSBuild]::ValueOrDefault($(DisableCopyOnWrite), 'false'))"
+      ProjectDirectory="$(MSBuildProjectDirectory)"
       Sources="@(Artifact)"
       ListCopiedFiles="$(_ArtifactsListCopiedFiles)"
       Condition="@(Artifact->Count()) > 0">
@@ -53,6 +54,7 @@
       ShowDiagnosticTrace="$(RobocopyShowDiagnosticTrace)"
       ShowErrorOnRetry="$([MSBuild]::ValueOrDefault($(RobocopyShowErrorOnRetry), 'true'))"
       DisableCopyOnWrite="$([MSBuild]::ValueOrDefault($(DisableCopyOnWrite), 'false'))"
+      ProjectDirectory="$(MSBuildProjectDirectory)"
       Sources="@(Robocopy)"
       ListCopiedFiles="$(_ArtifactsListCopiedFiles)"
       Condition="@(Robocopy->Count()) > 0">

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 
 namespace Microsoft.Build
 {
+    [MSBuildMultiThreadableTask]
     public class RunVSTestTask : ToolTask
     {
         private const string CodeCoverageString = "Code Coverage";
@@ -130,6 +131,12 @@ namespace Microsoft.Build
         /// </summary>
         public string VSTestSessionCorrelationId { get; set; }
 
+        /// <summary>
+        /// Gets or Sets the Visual Studio installation directory used to locate vstest.console.exe.
+        /// When not set, the VSINSTALLDIR environment variable of the process is used.
+        /// </summary>
+        public string VSInstallDir { get; set; }
+
         protected override string ToolName => "vstest.console.exe";
 
         protected override MessageImportance StandardOutputLoggingImportance => MessageImportance.High;
@@ -140,7 +147,7 @@ namespace Microsoft.Build
         protected override string GenerateFullPathToTool()
         {
             // Attempt to look in the VS installation dir
-            string vsInstallDir = Environment.GetEnvironmentVariable("VSINSTALLDIR");
+            string vsInstallDir = !string.IsNullOrEmpty(VSInstallDir) ? VSInstallDir : Environment.GetEnvironmentVariable("VSINSTALLDIR");
             if (!string.IsNullOrEmpty(vsInstallDir))
             {
                 return $@"{vsInstallDir}\Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe";

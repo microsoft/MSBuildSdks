@@ -40,3 +40,6 @@ Perf test results on large-sized repos can be found in this [blog post](https://
 To use this feature on Windows, you need run your build on a drive formatted with [Dev Drive](https://aka.ms/devdrive) or [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/refs-overview) on Windows. You should also move your package cahce to the same volume. ReFS is available on Windows Server, or on Windows 11 22H2 Enterprise and Pro SKUs. Dev Drive is available on all Windows 11 SKUs starting in 22H2 and in [Windows Server 2025](https://learn.microsoft.com/en-us/windows-server/get-started/whats-new-windows-server-2025#block-cloning-support).
 
 See [blog post 1](https://aka.ms/EngMSDevDrive) and [blog post 2](https://aka.ms/VSDevDrive) for more information on Dev Drive, copy-on-write, and moving your package caches.
+
+## Multithreaded MSBuild
+The Copy task supports MSBuild's [multithreaded mode](https://github.com/dotnet/msbuild/blob/main/documentation/specs/multithreading/multithreaded-msbuild.md) (`-mt`) and runs in the MSBuild process alongside other projects. Relative paths are resolved against the project directory rather than the process current directory.

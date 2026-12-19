@@ -215,6 +215,8 @@ To exclude files, specify `FileExclude`
 </ItemGroup>
 ```
 
+The `Robocopy` task supports MSBuild's [multithreaded mode](https://github.com/dotnet/msbuild/blob/main/documentation/specs/multithreading/multithreaded-msbuild.md) (`-mt`). Relative item paths and relative `DestinationFolder` metadata are resolved against the task's `ProjectDirectory` parameter, which the SDK's targets set to `$(MSBuildProjectDirectory)`. If you call the `Robocopy` task directly with relative paths, also pass `ProjectDirectory="$(MSBuildProjectDirectory)"`; otherwise relative paths are resolved against the process current directory.
+
 # Version 2.0 Breaking Changes
 
 In version 2.0, the `<Artifacts />` item was renamed to `<Artifact />`.  Please update any items when upgrading to this version.
